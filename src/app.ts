@@ -1,8 +1,10 @@
 import cors from "@fastify/cors";
 import Fastify, { type FastifyInstance } from "fastify";
 import { type ApiLogger, createLogger } from "./logger.js";
+import { mailerFromEnv } from "./mail.js";
 import { registerRateLimit } from "./plugins/rate-limit.js";
 import { dnsRoutes } from "./routes/dns.js";
+import { type FeedbackGate, type SendMail, feedbackRoutes } from "./routes/feedback.js";
 import { grammarRoutes } from "./routes/grammar.js";
 import { webhookRoutes } from "./routes/webhook.js";
 import { buildInfo } from "./version.js";
@@ -10,6 +12,10 @@ import { buildInfo } from "./version.js";
 export interface AppOptions {
   /** Where log lines go; tests pass a collector. Defaults to stderr. */
   logger?: ApiLogger;
+  /** How feedback mail is sent; defaults to SMTP from the environment (mail.ts). */
+  sendMail?: SendMail | null;
+  /** Daily feedback counters; tests pass one with a fake clock. */
+  feedbackGate?: FeedbackGate;
 }
 
 export async function buildApp(options: AppOptions = {}): Promise<FastifyInstance> {
@@ -45,9 +51,16 @@ export async function buildApp(options: AppOptions = {}): Promise<FastifyInstanc
 
   await app.register(dnsRoutes, { prefix: "/api" });
   await app.register(grammarRoutes, { prefix: "/api" });
+  const sendMail = options.sendMail === undefined ? mailerFromEnv() : options.sendMail;
+  await app.register(feedbackRoutes, { prefix: "/api", sendMail, gate: options.feedbackGate });
   await app.register(webhookRoutes);
 
-  app.get("/", async () => ({ service: "belun.app API", version: "0.0.1" }));
+  // `feedback` says whether mail is configured, so a deploy can be checked without a POST.
+  app.get("/", async () => ({
+    service: "belun.app API",
+    version: "0.0.1",
+    feedback: sendMail !== null,
+  }));
 
   // The commit of the public source this server was built from; see the README for
   // how to compare it with a build of your own.
