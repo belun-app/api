@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildApp } from "./app.js";
 import { createLogger } from "./logger.js";
-import { FEEDBACK_LIMITS, FeedbackGate, type FeedbackMail } from "./routes/feedback.js";
+import { FEEDBACK_LIMITS, FeedbackGate, type FeedbackMessage } from "./routes/feedback.js";
 
 const quiet = () => createLogger(() => {});
 
@@ -21,15 +21,15 @@ function valid(extra: Record<string, unknown> = {}) {
 }
 
 async function setup(opts: { fail?: boolean; gate?: FeedbackGate; mailer?: null } = {}) {
-  const sent: FeedbackMail[] = [];
-  const sendMail =
+  const sent: FeedbackMessage[] = [];
+  const sendFeedback =
     opts.mailer === null
       ? null
-      : async (m: FeedbackMail) => {
-          if (opts.fail) throw new Error("smtp down");
+      : async (m: FeedbackMessage) => {
+          if (opts.fail) throw new Error("telegram down");
           sent.push(m);
         };
-  const app = await buildApp({ logger: quiet(), sendMail, feedbackGate: opts.gate });
+  const app = await buildApp({ logger: quiet(), sendFeedback, feedbackGate: opts.gate });
   let n = 0;
   // A new address per request unless one is given: the per-minute route limit
   // (5 per address) is not what these tests are about.
@@ -43,7 +43,7 @@ async function setup(opts: { fail?: boolean; gate?: FeedbackGate; mailer?: null 
   return { app, sent, post };
 }
 
-test("a valid message is mailed with page, language, browser and reply-to", async () => {
+test("a valid message is sent with page, language, browser and reply-to", async () => {
   const { app, sent, post } = await setup();
   const r = await post(valid());
   await app.close();
@@ -100,11 +100,11 @@ test("validation: message length, links, email; unknown kind and page are neutra
   assert.equal(sent.length, 1);
   assert.equal(sent[0].subject, "belun.app feedback: other, (unknown)");
   assert.equal(sent[0].replyTo, undefined);
-  assert.ok(!sent[0].text.includes("\r"), "no CR in the mail");
+  assert.ok(!sent[0].text.includes("\r"), "no CR in the message");
   assert.match(sent[0].text, /Browser: UA {2}Bcc: x\n/);
 });
 
-test("the same message twice within an hour is mailed once", async () => {
+test("the same message twice within an hour is sent once", async () => {
   const { app, sent, post } = await setup();
   await post(valid());
   const again = await post(
@@ -160,7 +160,7 @@ test("the route limit: a sixth request in a minute from one address is refused",
   assert.deepEqual(codes, [200, 200, 200, 200, 200, 429]);
 });
 
-test("no SMTP settings: 503, nothing pretends to be sent", async () => {
+test("delivery not configured: 503, nothing pretends to be sent", async () => {
   const { app, post } = await setup({ mailer: null });
   const r = await post(valid());
   await app.close();
@@ -185,8 +185,8 @@ test("the message text never reaches the log, even when the send fails", async (
   const lines: string[] = [];
   const app = await buildApp({
     logger: createLogger((line) => lines.push(line)),
-    sendMail: async () => {
-      throw new Error("secret-feedback-text smtp refused");
+    sendFeedback: async () => {
+      throw new Error("secret-feedback-text telegram refused");
     },
   });
   await app.inject({
@@ -218,13 +218,49 @@ test("an address on a non-Latin top-level domain is accepted", async () => {
   assert.equal(sent[0].replyTo, "почта@пример.рф");
 });
 
-test("GET / says whether feedback mail is configured", async () => {
-  const on = await buildApp({ logger: quiet(), sendMail: async () => {} });
-  const off = await buildApp({ logger: quiet(), sendMail: null });
+test("GET / says whether feedback delivery is configured", async () => {
+  const on = await buildApp({ logger: quiet(), sendFeedback: async () => {} });
+  const off = await buildApp({ logger: quiet(), sendFeedback: null });
   const a = (await on.inject({ method: "GET", url: "/" })).json();
   const b = (await off.inject({ method: "GET", url: "/" })).json();
   await on.close();
   await off.close();
   assert.equal(a.feedback, true);
   assert.equal(b.feedback, false);
+});
+
+test("Telegram sender: plain text to the configured chat; null without settings", async () => {
+  const { telegramFromEnv } = await import("./telegram.js");
+  assert.equal(telegramFromEnv({}), null);
+  assert.equal(telegramFromEnv({ TG_TOKEN: "t" }), null);
+  const calls: { url: string; body: Record<string, unknown> }[] = [];
+  const fake = (async (url: string, init: RequestInit) => {
+    calls.push({ url, body: JSON.parse(String(init.body)) });
+    return new Response("{}", { status: 200 });
+  }) as unknown as typeof fetch;
+  const send = telegramFromEnv({ TG_TOKEN: "123:abc", TG_CHAT_ID: "42" }, fake);
+  assert.ok(send);
+  await send({ subject: "belun.app feedback: bug, /x/", text: "Kind: bug\n\n<b>hi</b> *there*" });
+  assert.equal(calls[0].url, "https://api.telegram.org/bot123:abc/sendMessage");
+  assert.equal(calls[0].body.chat_id, "42");
+  assert.equal(calls[0].body.parse_mode, undefined);
+  assert.equal(
+    calls[0].body.text,
+    "belun.app feedback: bug, /x/\n\nKind: bug\n\n<b>hi</b> *there*",
+  );
+});
+
+test("Telegram sender: a refusal throws without the token in the error", async () => {
+  const { telegramFromEnv } = await import("./telegram.js");
+  const fake = (async () => new Response("{}", { status: 401 })) as unknown as typeof fetch;
+  const send = telegramFromEnv({ TG_TOKEN: "999:secret-token", TG_CHAT_ID: "42" }, fake);
+  await assert.rejects(
+    send?.({ subject: "s", text: "t" }) ?? Promise.resolve(),
+    (err: Error & { code?: string }) => {
+      assert.equal(err.code, "HTTP_401");
+      assert.ok(!String(err.message).includes("secret-token"));
+      assert.ok(!String(err.stack).includes("secret-token"));
+      return true;
+    },
+  );
 });

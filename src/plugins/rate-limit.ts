@@ -32,7 +32,7 @@ const ROUTE_MAX: Record<string, number> = {
   "/api/webhook/:id": 300, // the tool polls every 3 s, 20/min per open tab
   "/api/webhook/:id/clear": 60,
   "/hook/:id": 120, // third-party senders; a bin keeps 30 requests anyway
-  "/api/feedback": 5, // sends mail; there is also a daily cap (routes/feedback.ts)
+  "/api/feedback": 5, // messages the owner; there is also a daily cap (routes/feedback.ts)
 };
 
 interface Counter {

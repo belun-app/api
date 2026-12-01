@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { buildApp } from "./app.js";
 
-// Settings that must not be in the public repository (the SMTP login for feedback
-// mail, see mail.ts) live in .env in the working directory on the server.
+// Settings that must not be in the public repository (the Telegram bot token for
+// feedback, see telegram.ts) live in .env in the working directory on the server.
 if (existsSync(".env")) process.loadEnvFile(".env");
 
 const app = await buildApp();

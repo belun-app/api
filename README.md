@@ -9,7 +9,7 @@ tool, and this repository is all of its code:
 | `GET /api/dns?domain=…&type=…` | [DNS Lookup](https://belun.app/dev/dns-lookup/) | Asks the server's DNS resolver for A, AAAA, MX, TXT, CNAME and NS records |
 | `POST /api/grammar-check` | [Grammar Checker](https://belun.app/text/grammar-checker/) | Runs [Harper](https://github.com/Automattic/harper) on up to 20,000 characters |
 | `GET /api/webhook/new`, `GET /api/webhook/:id`, `POST /api/webhook/:id/clear`, `* /hook/:id` | [Webhook Tester](https://belun.app/dev/webhook-tester/) | Temporary request bins held in memory |
-| `POST /api/feedback` | "Report a problem" under every tool | Mails the message to hello@belun.app; not stored |
+| `POST /api/feedback` | "Report a problem" under every tool | Sends the message to the owner's Telegram; not stored |
 | `GET /version` | | The commit and build this server runs |
 
 The page [What is sent to the server](https://belun.app/privacy/server/) lists every
@@ -41,11 +41,12 @@ this server.
   once; the oldest bins are deleted first when either limit is reached. Bodies over
   256 KB are refused. Anyone who knows a bin's id can read it.
 - **Feedback form** (`POST /api/feedback`, the "Report a problem" button on belun.app):
-  the message is mailed to hello@belun.app over SMTP and not stored. Against spam the
-  server keeps, in memory, a count of messages per IP address and a fingerprint of each
-  message, both as SHA-256 with a random salt; every 24 hours the salt is replaced and all
-  counts are dropped (`src/routes/feedback.ts`). SMTP settings come from `.env` on the
-  server (`src/mail.ts`), never from this repository.
+  the message goes to the owner's Telegram chat through the Bot API, as plain text, and
+  is not stored; the visitor's IP address is not passed on. Against spam the server
+  keeps, in memory, a count of messages per IP address and a fingerprint of each message,
+  both as SHA-256 with a random salt; every 24 hours the salt is replaced and all counts
+  are dropped (`src/routes/feedback.ts`). The bot token and chat id come from `.env` on
+  the server (`src/telegram.ts`), never from this repository.
 - **Rate limits:** a counter per IP address and route, in memory, deleted when its
   one-minute window is over (checked every minute), so an address is held for at most
   two minutes after its last request (`src/plugins/rate-limit.ts`).

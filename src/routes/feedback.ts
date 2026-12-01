@@ -2,16 +2,16 @@ import { createHash, randomBytes } from "node:crypto";
 import type { FastifyPluginAsync } from "fastify";
 import { clientIp } from "../plugins/rate-limit.js";
 
-/** One message from the "Report a problem" form, as it goes out by mail. */
-export interface FeedbackMail {
+/** One message from the "Report a problem" form, as it goes to the owner. */
+export interface FeedbackMessage {
   subject: string;
   text: string;
-  /** The sender's address when they gave one, so a reply reaches them. */
+  /** The sender's email when they gave one (also in `text`), for a reply. */
   replyTo?: string;
 }
 
-/** Sends one mail; rejects when the mail server refuses it. */
-export type SendMail = (mail: FeedbackMail) => Promise<void>;
+/** Delivers one message (telegram.ts); rejects when delivery fails. */
+export type SendFeedback = (message: FeedbackMessage) => Promise<void>;
 
 const KINDS = ["bug", "idea", "other"] as const;
 type Kind = (typeof KINDS)[number];
@@ -118,7 +118,7 @@ interface Body {
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
-/** One line, no control characters: for values that go into the mail header area. */
+/** One line, no control characters: for the short fields at the top of the message. */
 const oneLine = (v: string, max: number) =>
   Array.from(v, (ch) => {
     const c = ch.charCodeAt(0);
@@ -129,8 +129,8 @@ const oneLine = (v: string, max: number) =>
     .slice(0, max);
 
 export interface FeedbackOptions {
-  /** null when SMTP is not configured: the route then answers 503. */
-  sendMail: SendMail | null;
+  /** null when delivery is not configured: the route then answers 503. */
+  send: SendFeedback | null;
   gate?: FeedbackGate;
 }
 
@@ -163,7 +163,7 @@ export const feedbackRoutes: FastifyPluginAsync<FeedbackOptions> = async (app, o
     const lang = b.lang === "ru" ? "ru" : "en";
     const ua = oneLine(str(b.ua), UA_MAX) || "(not sent)";
 
-    if (!opts.sendMail) return reply.code(503).send({ error: "not-configured" });
+    if (!opts.send) return reply.code(503).send({ error: "not-configured" });
 
     const ip = clientIp(request);
     const verdict = gate.admit(ip, message);
@@ -172,7 +172,7 @@ export const feedbackRoutes: FastifyPluginAsync<FeedbackOptions> = async (app, o
     if (verdict === "day-limit") return reply.code(503).send({ error: "day-limit" });
 
     const pageUrl = page === "(unknown)" ? page : `https://belun.app${page}`;
-    const mail: FeedbackMail = {
+    const note: FeedbackMessage = {
       subject: `belun.app feedback: ${kind}, ${page}`,
       text: [
         `Kind: ${kind}`,
@@ -187,11 +187,11 @@ export const feedbackRoutes: FastifyPluginAsync<FeedbackOptions> = async (app, o
       ...(emailRaw ? { replyTo: emailRaw } : {}),
     };
     try {
-      await opts.sendMail(mail);
+      await opts.send(note);
     } catch (err) {
       gate.refund(ip, message);
       // The logger keeps only the error's class, code and stack, never the message text.
-      request.log.error({ err, route: "/api/feedback" }, "feedback mail failed");
+      request.log.error({ err, route: "/api/feedback" }, "feedback delivery failed");
       return reply.code(502).send({ error: "send-failed" });
     }
     return { ok: true };
