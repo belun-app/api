@@ -37,13 +37,11 @@ export async function buildApp(options: AppOptions = {}): Promise<FastifyInstanc
     );
   });
 
+  // belun.app, and the site served from this machine on any port (astro dev and
+  // preview, and the browser QA, which starts a preview on a free port). No route
+  // uses cookies or credentials, so a loopback origin gains nothing a script lacks.
   await app.register(cors, {
-    origin: [
-      "https://belun.app",
-      "http://localhost:4321",
-      "http://localhost:4322",
-      "http://localhost:4323",
-    ],
+    origin: ["https://belun.app", /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/],
     methods: ["GET", "POST"],
   });
 

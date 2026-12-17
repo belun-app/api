@@ -8,7 +8,7 @@ tool, and this repository is all of its code:
 | --- | --- | --- |
 | `GET /api/dns?domain=…&type=…` | [DNS Lookup](https://belun.app/dev/dns-lookup/) | Asks the server's DNS resolver for A, AAAA, MX, TXT, CNAME and NS records |
 | `POST /api/grammar-check` | [Grammar Checker](https://belun.app/text/grammar-checker/) | Runs [Harper](https://github.com/Automattic/harper) on up to 20,000 characters |
-| `GET /api/webhook/new`, `GET /api/webhook/:id`, `POST /api/webhook/:id/clear`, `* /hook/:id` | [Webhook Tester](https://belun.app/dev/webhook-tester/) | Temporary request bins held in memory |
+| `GET /api/webhook/new`, `GET /api/webhook/:id`, `POST /api/webhook/:id/clear`, `POST /api/webhook/:id/response`, `* /hook/:id`, `* /hook/:id/*` | [Webhook Tester](https://belun.app/dev/webhook-tester/) | Temporary request bins held in memory |
 | `POST /api/feedback` | "Report a problem" under every tool | Sends the message to the owner's Telegram; not stored |
 | `GET /version` | | The commit and build this server runs |
 
@@ -32,14 +32,15 @@ this server.
 - **Grammar check:** nothing. The text is checked in memory and dropped when the
   response is sent.
 - **Webhook bins:** in memory only, never on disk, and gone when the process restarts.
-  For each request sent to a bin's `/hook/:id` URL the bin keeps the method, the path
-  with its query string, up to 40 headers (each cut to 1,024 characters), the first
-  8 KB of the body, the body size, the sender's IP address and the time. A bin keeps the
-  last 30 requests. A bin expires 2 hours after its last use (created, read, cleared or
-  sent to) and 24 hours after it was created at the latest, and an expired bin is
-  deleted within 5 minutes. At most 400 bins and about 24 MB of captured data exist at
-  once; the oldest bins are deleted first when either limit is reached. Bodies over
-  256 KB are refused. Anyone who knows a bin's id can read it.
+  For each request sent to a bin's `/hook/:id` URL (or a path below it) the bin keeps
+  the method, the path with its query string, up to 64 headers (each cut to 1,024
+  characters), the first 256 KB of the body, the body size, the sender's IP address,
+  the time and the status code it answered with. A bin keeps the last 30 requests and
+  the status code it is set to answer with. A bin expires 2 hours after its last use
+  (created, read, cleared or sent to) and 24 hours after it was created at the latest,
+  and an expired bin is deleted within 5 minutes. At most 400 bins and about 48 MB of
+  captured data exist at once; the oldest bins are deleted first when either limit is
+  reached. Bodies over 1 MB are refused. Anyone who knows a bin's id can read it.
 - **Feedback form** (`POST /api/feedback`, the "Report a problem" button on belun.app):
   the message goes to the owner's Telegram chat through the Bot API, as plain text, and
   is not stored; the visitor's IP address is not passed on. Against spam the server

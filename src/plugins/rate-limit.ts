@@ -31,7 +31,9 @@ const ROUTE_MAX: Record<string, number> = {
   "/api/webhook/new": 30, // creates server-side state (at most 400 bins in total)
   "/api/webhook/:id": 300, // the tool polls every 3 s, 20/min per open tab
   "/api/webhook/:id/clear": 60,
+  "/api/webhook/:id/response": 60,
   "/hook/:id": 120, // third-party senders; a bin keeps 30 requests anyway
+  "/hook/:id/*": 120,
   "/api/feedback": 5, // messages the owner; there is also a daily cap (routes/feedback.ts)
 };
 

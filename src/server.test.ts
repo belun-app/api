@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { buildApp } from "./app.js";
 import { createLogger } from "./logger.js";
 import { CounterStore, RATE_LIMITS } from "./plugins/rate-limit.js";
-import { WEBHOOK_LIMITS } from "./routes/webhook.js";
+import { WEBHOOK_LIMITS, WEBHOOK_RESPONSE_STATUSES } from "./routes/webhook.js";
 import { REPOSITORY } from "./version.js";
 
 test("GET /version names the public repository, the commit and the bundle hash", async () => {
@@ -57,10 +57,17 @@ test("webhook bins: the limits the transparency page states", () => {
     BIN_MAX_LIFETIME_MS: 24 * 60 * 60 * 1000,
     MAX_BINS: 400,
     MAX_REQUESTS_PER_BIN: 30,
-    MAX_BODY_BYTES: 8 * 1024,
-    MAX_HEADERS: 40,
+    MAX_BODY_BYTES: 256 * 1024,
+    MAX_HEADERS: 64,
     MAX_HEADER_VALUE: 1024,
-    MAX_TOTAL_BYTES: 24 * 1024 * 1024,
-    CAPTURE_BODY_LIMIT: 256 * 1024,
+    MAX_TOTAL_BYTES: 48 * 1024 * 1024,
+    CAPTURE_BODY_LIMIT: 1024 * 1024,
   });
+});
+
+test("webhook bins: the response codes the tool page lists", () => {
+  assert.deepEqual(
+    [...WEBHOOK_RESPONSE_STATUSES],
+    [200, 201, 202, 204, 400, 401, 403, 404, 410, 429, 500, 502, 503],
+  );
 });
