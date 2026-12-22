@@ -6,7 +6,7 @@ tool, and this repository is all of its code:
 
 | Endpoint | Tool | What it does |
 | --- | --- | --- |
-| `GET /api/dns?domain=…&type=…` | [DNS Lookup](https://belun.app/dev/dns-lookup/) | Asks the server's DNS resolver for A, AAAA, MX, TXT, CNAME and NS records |
+| `GET /api/dns?domain=…&type=…` | [DNS Lookup](https://belun.app/dev/dns-lookup/) | Asks Cloudflare and Google Public DNS (DNS-over-HTTPS) for A, AAAA, CNAME, MX, NS, TXT, SOA, CAA, SRV or PTR records, with TTL and NXDOMAIN |
 | `POST /api/grammar-check` | [Grammar Checker](https://belun.app/text/grammar-checker/) | Runs [Harper](https://github.com/Automattic/harper) on up to 20,000 characters |
 | `GET /api/webhook/new`, `GET /api/webhook/:id`, `POST /api/webhook/:id/clear`, `POST /api/webhook/:id/response`, `* /hook/:id`, `* /hook/:id/*` | [Webhook Tester](https://belun.app/dev/webhook-tester/) | Temporary request bins held in memory |
 | `POST /api/feedback` | "Report a problem" under every tool | Sends the message to the owner's Telegram; not stored |
@@ -25,10 +25,9 @@ this server.
   method and the status. URLs, query strings, headers, bodies and client addresses are
   never written. `src/logging.test.ts` sends requests with marked values to every
   route and fails if any of them appears in the output.
-- **DNS lookup:** nothing. The domain is passed to the operating system's resolver and
-  the answer goes back in the response. The DNS servers the resolver asks see the
-  domain, with the server's address, not yours; the resolver may cache answers for the
-  records' TTL.
+- **DNS lookup:** nothing. The server asks Cloudflare (1.1.1.1) and Google Public DNS
+  (8.8.8.8) over DNS-over-HTTPS and sends the answer back in the response. Both see the
+  domain, with the server's address, not yours.
 - **Grammar check:** nothing. The text is checked in memory and dropped when the
   response is sent.
 - **Webhook bins:** in memory only, never on disk, and gone when the process restarts.
