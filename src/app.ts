@@ -4,7 +4,7 @@ import { type ApiLogger, createLogger } from "./logger.js";
 import { registerRateLimit } from "./plugins/rate-limit.js";
 import { dnsRoutes } from "./routes/dns.js";
 import { type FeedbackGate, type SendFeedback, feedbackRoutes } from "./routes/feedback.js";
-import { grammarRoutes } from "./routes/grammar.js";
+import { type GrammarRouteOptions, grammarRoutes } from "./routes/grammar.js";
 import { webhookRoutes } from "./routes/webhook.js";
 import { telegramFromEnv } from "./telegram.js";
 import { buildInfo } from "./version.js";
@@ -16,6 +16,8 @@ export interface AppOptions {
   sendFeedback?: SendFeedback | null;
   /** Daily feedback counters; tests pass one with a fake clock. */
   feedbackGate?: FeedbackGate;
+  /** The grammar route's checker and failure handler; tests pass fakes. Defaults to Harper. */
+  grammar?: GrammarRouteOptions;
 }
 
 export async function buildApp(options: AppOptions = {}): Promise<FastifyInstance> {
@@ -48,7 +50,7 @@ export async function buildApp(options: AppOptions = {}): Promise<FastifyInstanc
   await registerRateLimit(app);
 
   await app.register(dnsRoutes, { prefix: "/api" });
-  await app.register(grammarRoutes, { prefix: "/api" });
+  await app.register(grammarRoutes, { prefix: "/api", ...options.grammar });
   const send = options.sendFeedback === undefined ? telegramFromEnv() : options.sendFeedback;
   await app.register(feedbackRoutes, { prefix: "/api", send, gate: options.feedbackGate });
   await app.register(webhookRoutes);
